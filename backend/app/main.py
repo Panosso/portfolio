@@ -1,110 +1,68 @@
-from contextlib import asynccontextmanager
-
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse
 
-from config import settings
-from database import engine, Base, check_db_connection
-from routers import auth, comments, projects
+from pydantic import BaseModel
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    print("Database tables created.")
-    yield
-    print("Shutting down application.")
+app = FastAPI()
 
-def create_app() -> FastAPI:
-    app = FastAPI(
-        title=settings.APP_NAME,
-        descdription=("Portfolio API — exposes projects, comments and authentication. "
-            "All project endpoints are public. Comments require a valid JWT."
-            ),
-        version=settings.APP_VERSION,
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
-        lifespan=lifespan
-    )
+class User(BaseModel):
+    id: int
+    username: str
+    password: str
 
-    _register_middleware(app)
-    _register_routers(app)
-    _register_exception_handlers(app)
+class Comment(BaseModel):
+    id: int
+    project_id: int
+    content: str
+    author: User
 
-    return app
+class Project(BaseModel):
+    id: int
+    title: str
+    description: str = None
+    youtube_link: str = None
+    github_link: str = None
+    project_imagem: str = None
+    comment: list[Comment] = []
 
-# ---------------------------------------------------------------------------
-# Middleware
-# ---------------------------------------------------------------------------
- 
-def _register_middleware(app: FastAPI) -> None:
-    # CORS — allow the frontend origin(s) defined in .env
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.CORS_ORIGINS,   # e.g. ["http://localhost:3000"]
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
- 
-    # Reject requests with unexpected Host headers (basic security hardening)
-    if settings.ENVIRONMENT == "production":
-        app.add_middleware(
-            TrustedHostMiddleware,
-            allowed_hosts=settings.ALLOWED_HOSTS,
-        )
- 
- 
-# ---------------------------------------------------------------------------
-# Routers
-# ---------------------------------------------------------------------------
- 
-def _register_routers(app: FastAPI) -> None:
-    API_PREFIX = "/api/v1"
- 
-    app.include_router(
-        auth.router,
-        prefix=f"{API_PREFIX}/auth",
-        tags=["auth"],
-    )
-    app.include_router(
-        projects.router,
-        prefix=f"{API_PREFIX}/projects",
-        tags=["projects"],
-    )
-    app.include_router(
-        comments.router,
-        prefix=f"{API_PREFIX}/projects",   # /projects/{slug}/comments
-        tags=["comments"],
-    )
+# Projects
+@app.get("/projects/{project_id}")
+async def get_project(project_id: int) -> Project:
+    return Project(id=project_id, title=f"Project {project_id}", description="This is a sample project")
 
-def _register_exception_handlers(app: FastAPI) -> None:
-    @app.exception_handler(404)
-    async def not_found_handler(request, exc):
-        return JSONResponse(
-            status_code=404,
-            content={"detail": "Resource not found"},
-        )
- 
-    @app.exception_handler(500)
-    async def internal_error_handler(request, exc):
-        return JSONResponse(
-            status_code=500,
-            content={"detail": "Internal server error"},
-        )
+@app.post("/projects/")
+async def create_project(name: str):
+    return {"message": f"Project '{name}' created successfully"}
 
+@app.delete("/projects/{project_id}")
+async def delete_project(project_id: int):
+    return {"message": f"Project with ID {project_id} deleted successfully"}
 
-app = create_app()
+@app.put("/projects/{project_id}")
+async def update_project(project_id: int, name: str):
+    return {"message": f"Project with ID {project_id} updated successfully"}
 
-@app.get("/health", tags=["infra"], include_in_schema=False)
-async def health_check():
-    db_ok = check_db_connection()
-    payload = {
-        "status": "ok" if db_ok else "degraded",
-        "version": settings.APP_VERSION,
-        "database": "ok" if db_ok else "unavailable",
-    }
-    status_code = 200 if db_ok else 503
-    return JSONResponse(content=payload, status_code=status_code)
+# Comments
+@app.get("/comments/{project_id}")
+async def get_comments(project_id: int):
+    return {"project_id": project_id, "comments": []}
+
+@app.post("/comments/{project_id}")
+async def add_comment(project_id: int, comment: str):
+    return {"message": f"Comment added to project with ID {project_id}"}
+
+@app.delete("/comments/{project_id}/{comment_id}")
+async def delete_comment(project_id: int, comment_id: int):
+    return {"message": f"Comment with ID {comment_id} deleted from project with ID {project_id}"}
+
+@app.put("/comments/{project_id}/{comment_id}")
+async def update_comment(project_id: int, comment_id: int, comment: str):
+    return {"message": f"Comment with ID {comment_id} updated in project with ID {project_id}"}
+
+#Login
+@app.get("/login/")
+async def login(username:str, password:str):
+    if username == "admin" and password == "password":
+        return {"message": "Login successful"}
+    else:
+        return {"message": "Invalid credentials"}
+    
