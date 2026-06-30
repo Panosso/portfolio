@@ -1,8 +1,14 @@
-from fastapi import FastAPI
-
+from fastapi import FastAPI, Depends
+from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
+from db.session import get_db
+
+get_db()
+
 app = FastAPI()
+
+
 
 class User(BaseModel):
     id: int
@@ -26,7 +32,7 @@ class Project(BaseModel):
 
 # Projects
 @app.get("/projects/{project_id}")
-async def get_project(project_id: int) -> Project:
+async def get_project(project_id: int, db: Session = Depends(get_db)) -> Project:
     return Project(id=project_id, title=f"Project {project_id}", description="This is a sample project")
 
 @app.post("/projects/")
